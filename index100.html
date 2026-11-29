@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>100-in-1 Mini Games</title>
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
+    body {
+      margin: 0; font-family: system-ui, -apple-system, sans-serif;
+      background: #0f172a; color: #f8fafc;
+      display: flex; flex-direction: column; min-height: 100dvh;
+    }
+    header {
+      background: #1e293b; padding: 12px 16px;
+      display: flex; align-items: center; justify-content: space-between;
+      border-bottom: 1px solid #334155; position: sticky; top: 0; z-index: 10;
+    }
+    header h1 { margin: 0; font-size: 1.15rem; color: #38bdf8; }
+    .top-btns { display: flex; gap: 8px; }
+    button {
+      background: #334155; color: #fff; border: none; padding: 8px 12px;
+      border-radius: 8px; font-size: 0.9rem; font-weight: 600; cursor: pointer;
+      touch-action: manipulation;
+    }
+    button.primary { background: #2563eb; }
+    #hub { padding: 14px; max-width: 600px; width: 100%; margin: 0 auto; flex: 1; }
+    .filters { display: flex; gap: 8px; margin-bottom: 12px; }
+    select {
+      width: 100%; padding: 10px; border-radius: 8px; border: 1px solid #334155;
+      background: #1e293b; color: #fff; font-size: 0.95rem;
+    }
+    .grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+      gap: 10px; max-height: 76dvh; overflow-y: auto; padding-bottom: 20px;
+    }
+    .card {
+      background: #1e293b; border: 1px solid #334155; border-radius: 12px;
+      padding: 12px; cursor: pointer;
+    }
+    .card:active { transform: scale(0.97); border-color: #38bdf8; }
+    .card .num { font-size: 0.75rem; color: #94a3b8; font-weight: 700; }
+    .card .title { font-size: 0.95rem; font-weight: 700; margin: 4px 0; }
+    .card .tag {
+      display: inline-block; font-size: 0.7rem; padding: 2px 6px;
+      border-radius: 4px; background: #0f172a;
+    }
+    #player {
+      display: none; flex-direction: column; align-items: center;
+      justify-content: center; flex: 1; padding: 12px;
+    }
+    #hud {
+      display: flex; justify-content: space-between; width: min(92vw, 360px);
+      margin-bottom: 10px; font-weight: 700; font-size: 1rem;
+    }
+    canvas {
+      background: #020617; border: 2px solid #334155; border-radius: 12px;
+      width: min(92vw, 360px); height: min(92vw, 360px); touch-action: none;
+    }
+    #dom-board {
+      display: none; width: min(92vw, 360px); height: min(92vw, 360px);
+      gap: 8px;
+    }
+    .tile {
+      background: #1e293b; border-radius: 10px; display: flex; align-items: center;
+      justify-content: center; font-weight: 800; font-size: 2rem; cursor: pointer;
+    }
+    .dpad {
+      display: none; grid-template-columns: repeat(3, 62px); gap: 8px; margin-top: 12px;
+    }
+    .dpad button { height: 50px; font-size: 1.2rem; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>100-in-1 Mini Games</h1>
+    <div class="top-btns">
+      <button id="back-btn" style="display:none">All Games</button>
+      <button id="sound-btn">Sound: ON</button>
+    </div>
+  </header>
+
+  <div id="hub">
+    <div class="filters">
+      <select id="cat-filter">
+        <option value="ALL">All 10 Mini Games (100 Levels)</option>
+        <option value="TicTacToe">Tic-Tac-Toe (10 Levels)</option>
+        <option value="Snake">Snake Pro (10 Levels)</option>
+        <option value="Pong">Cyber Pong (10 Levels)</option>
+        <option value="Brick">Brick Breaker (10 Levels)</option>
+        <option value="Flappy">Jet Dodge (10 Levels)</option>
+        <option value="Memory">Memory Match (10 Levels)</option>
+        <option value="Reflex">Tap Reflex (10 Levels)</option>
+        <option value="Catcher">Star Catcher (10 Levels)</option>
+        <option value="Math">Speed Math (10 Levels)</option>
+        <option value="Dodge">Laser Dodge (10 Levels)</option>
+      </select>
+    </div>
+    <div class="grid" id="game-grid"></div>
+  </div>
+
+  <div id="player">
+    <div id="hud">
+      <span id="game-label">Game #1</span>
+      <span id="score-label">Score: 0</span>
+    </div>
+    <canvas id="canvas" width="360" height="360"></canvas>
+    <div id="dom-board"></div>
+    <div class="dpad" id="dpad">
+      <div></div><button data-dir="UP">▲</button><div></div>
+      <button data-dir="LEFT">◀</button><button data-dir="DOWN">▼</button><button data-dir="RIGHT">▶</button>
+    </div>
+    <button id="restart-btn" class="primary" style="margin-top:14px">Restart Game</button>
+  </div>
+
+  <script>
+    const genres = ["TicTacToe", "Snake", "Pong", "Brick", "Flappy", "Memory", "Reflex", "Catcher", "Math", "Dodge"];
+    const colors = ["#38bdf8", "#f43f5e", "#10b981", "#f59e0b", "#a855f7"];
+    const games = [];
+
+    for (let i = 1; i <= 100; i++) {
+      const genre = genres[(i - 1) % genres.length];
+      const level = Math.ceil(i / 10);
+      games.push({ id: i, genre, level, color: colors[i % colors.length], name: `${genre} Lv.${level}` });
+    }
+
+    const gridEl = document.getElementById("game-grid");
+    const catEl = document.getElementById("cat-filter");
+    const hubEl = document.getElementById("hub");
+    const playerEl = document.getElementById("player");
+    const backBtn = document.getElementById("back-btn");
+    const restartBtn = document.getElementById("restart-btn");
+    const soundBtn = document.getElementById("sound-btn");
+    const canvas = document.getElementById("canvas");
+    const ctx = canvas.getContext("2d");
+    const domBoard = document.getElementById("dom-board");
+    const dpad = document.getElementById("dpad");
+    const gameLabel = document.getElementById("game-label");
+    const scoreLabel = document.getElementById("score-label");
+
+    let soundOn = true, audioCtx = null, loopId = null, currentGame = null;
+
+    function beep(freq = 440, dur = 0.08) {
+      if (!soundOn) return;
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === "suspended") audioCtx.resume();
+      const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+      o.connect(g); g.connect(audioCtx.destination);
+      o.frequency.value = freq;
+      g.gain.setValueAtTime(0.12, audioCtx.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+      o.start(); o.stop(audioCtx.currentTime + dur);
+    }
+
+    function renderList() {
+      const cat = catEl.value;
+      const list = games.filter(g => cat === "ALL" || g.genre === cat);
+      gridEl.innerHTML = list.map(g => `
+        <div class="card" onclick="launchGame(${g.id})">
+          <div class="num">#${g.id}</div>
+          <div class="title">${g.name}</div>
+          <span class="tag" style="color:${g.color}">${g.genre}</span>
+        </div>
+      `).join("");
+    }
+
+    catEl.addEventListener("change", renderList);
+
+    backBtn.addEventListener("click", () => {
+      clearInterval(loopId); cancelAnimationFrame(loopId);
+      playerEl.style.display = "none";
+      backBtn.style.display = "none";
+      hubEl.style.display = "block";
+    });
+
+    soundBtn.addEventListener("click", () => {
+      soundOn = !soundOn;
+      soundBtn.textContent = soundOn ? "Sound: ON" : "Sound: OFF";
+    });
+
+    restartBtn.addEventListener("click", () => currentGame && launchGame(currentGame.id));
+
+    window.launchGame = function(id) {
+      clearInterval(loopId); cancelAnimationFrame(loopId);
+      currentGame = games[id - 1];
+      hubEl.style.display = "none";
+      playerEl.style.display = "flex";
+      backBtn.style.display = "inline-block";
+      gameLabel.textContent = `#${currentGame.id} ${currentGame.name}`;
+      scoreLabel.textContent = "Score: 0";
+      canvas.style.display = "none";
+      domBoard.style.display = "none";
+      dpad.style.display = "none";
+      canvas.onclick = null; canvas.onpointermove = null;
+
+      const speed = 1 + currentGame.level * 0.14;
+      const col = currentGame.color;
+
+      if (currentGame.genre === "TicTacToe") startTTT(currentGame.level, col);
+      else if (currentGame.genre === "Snake") startSnake(speed, col);
+      else if (currentGame.genre === "Pong") startPong(speed, col);
+      else if (currentGame.genre === "Brick") startBrick(speed, col);
+      else if (currentGame.genre === "Flappy") startFlappy(speed, col);
+      else if (currentGame.genre === "Memory") startMemory(col);
+      else if (currentGame.genre === "Reflex") startReflex(speed, col);
+      else if (currentGame.genre === "Catcher") startCatcher(speed, col);
+      else if (currentGame.genre === "Math") startMath(currentGame.level);
+      else startDodge(speed, col);
+    };
+
+    function startTTT(level, col) {
+      domBoard.style.display = "grid";
+      domBoard.style.gridTemplateColumns = "repeat(3, 1fr)";
+      let b = Array(9).fill(""), active = true;
+      const wins = ["0,1,2","3,4,5","6,7,8","0,3,6","1,4,7","2,5,8","0,4,8","2,4,6"].map(s => s.split(",").map(Number));
+      const check = p => wins.some(w => w.every(i => b[i] === p));
+      domBoard.innerHTML = "";
+      for (let i = 0; i < 9; i++) {
+        const cell = document.createElement("div"); cell.className = "tile";
+        cell.onclick = () => {
+          if (!active || b[i] !== "") return;
+          b[i] = "X"; cell.textContent = "X"; cell.style.color = col; beep(520);
+          if (check("X")) { scoreLabel.textContent = "You Win!"; beep(740, 0.25); active = false; return; }
+          const empty = b.map((v, idx) => v === "" ? idx : null).filter(v => v !== null);
+          if (!empty.length) { scoreLabel.textContent = "Draw!"; active = false; return; }
+          let move = empty[Math.floor(Math.random() * empty.length)];
+          if (level >= 4) {
+            for (const m of ["O", "X"]) for (const idx of empty) {
+              b[idx] = m; if (check(m)) move = idx; b[idx] = "";
+            }
+Use code with caution.
+}
+b[move] = "O"; domBoard.children[move].textContent = "O"; domBoard.children[move].style.color = "#f87171";
+if (check("O")) { scoreLabel.textContent = "Bot Wins!"; beep(200, 0.25); active = false; }
+};
+domBoard.appendChild(cell);
+}
+}
+function startSnake(speed, col) {
+canvas.style.display = "block"; dpad.style.display = "grid";
+let snake = [{x: 9, y: 9}], dir = {x: 1, y: 0}, food = {x: 14, y: 9}, score = 0;
+dpad.querySelectorAll("button").forEach(b => b.onclick = () => {
+const d = b.dataset.dir;
+if (d === "UP" && dir.y === 0) dir = {x: 0, y: -1};
+if (d === "DOWN" && dir.y === 0) dir = {x: 0, y: 1};
+if (d === "LEFT" && dir.x === 0) dir = {x: -1, y: 0};
+if (d === "RIGHT" && dir.x === 0) dir = {x: 1, y: 0};
+});
+loopId = setInterval(() => {
+const head = {x: (snake[0].x + dir.x + 18) % 18, y: (snake[0].y + dir.y + 18) % 18};
+if (snake.some(s => s.x === head.x && s.y === head.y)) { beep(180, 0.3); return launchGame(currentGame.id); }
+snake.unshift(head);
+if (head.x === food.x && head.y === food.y) {
+score += 10; scoreLabel.textContent = "Score: " + score; beep(600);
+food = {x: Math.floor(Math.random() * 18), y: Math.floor(Math.random() * 18)};
+} else snake.pop();
+ctx.clearRect(0, 0, 360, 360);
+ctx.fillStyle = "#f43f5e"; ctx.fillRect(food.x * 20 + 2, food.y * 20 + 2, 16, 16);
+ctx.fillStyle = col; snake.forEach(s => ctx.fillRect(s.x * 20 + 1, s.y * 20 + 1, 18, 18));
+}, Math.max(60, 150 / speed));
+}
+function startPong(speed, col) {
+canvas.style.display = "block";
+let px = 140, bx = 180, by = 180, dx = 2.4 * speed, dy = -2.4 * speed, score = 0;
+canvas.onpointermove = e => { const r = canvas.getBoundingClientRect(); px = ((e.clientX - r.left) / r.width) * 360 - 40; };
+function step() {
+bx += dx; by += dy;
+if (bx < 8 || bx > 352) dx = -dx;
+if (by < 8) { dy = Math.abs(dy); score += 10; scoreLabel.textContent = "Score: " + score; beep(580); }
+if (by > 330 && bx > px && bx < px + 80) { dy = -Math.abs(dy); beep(480); }
+if (by > 360) { beep(180, 0.3); return launchGame(currentGame.id); }
+ctx.clearRect(0, 0, 360, 360);
+ctx.fillStyle = col; ctx.fillRect(px, 340, 80, 10);
+ctx.beginPath(); ctx.arc(bx, by, 8, 0, Math.PI * 2); ctx.fill();
+loopId = requestAnimationFrame(step);
+}
+step();
+}
+function startBrick(speed, col) {
+canvas.style.display = "block";
+let px = 140, bx = 180, by = 250, dx = 2.3 * speed, dy = -2.3 * speed, score = 0;
+const bricks = [];
+for (let r = 0; r < 4; r++) for (let c = 0; c < 6; c++) bricks.push({x: c * 58 + 8, y: r * 24 + 25, alive: true});
+canvas.onpointermove = e => { const r = canvas.getBoundingClientRect(); px = ((e.clientX - r.left) / r.width) * 360 - 40; };
+function step() {
+bx += dx; by += dy;
+if (bx < 8 || bx > 352) dx = -dx;
+if (by < 8) dy = -dy;
+if (by > 330 && bx > px && bx < px + 80) { dy = -Math.abs(dy); beep(500); }
+if (by > 360) { beep(180, 0.3); return launchGame(currentGame.id); }
+bricks.forEach(b => {
+if (b.alive && bx > b.x && bx < b.x + 52 && by > b.y && by < b.y + 18) {
+b.alive = false; dy = -dy; score += 10; scoreLabel.textContent = "Score: " + score; beep(650);
+}
+});
+ctx.clearRect(0, 0, 360, 360);
+ctx.fillStyle = col; ctx.fillRect(px, 340, 80, 10);
+ctx.beginPath(); ctx.arc(bx, by, 7, 0, Math.PI * 2); ctx.fill();
+bricks.forEach(b => { if (b.alive) { ctx.fillStyle = "#f59e0b"; ctx.fillRect(b.x, b.y, 52, 16); } });
+loopId = requestAnimationFrame(step);
+}
+step();
+}
+function startFlappy(speed, col) {
+canvas.style.display = "block";
+let y = 180, vy = 0, px = 360, gap = 110, score = 0;
+canvas.onclick = () => { vy = -5.5; beep(520); };
+function step() {
+vy += 0.3; y += vy; px -= 2.4 * speed;
+if (px < -40) { px = 360; gap = 60 + Math.random() * 140; score += 10; scoreLabel.textContent = "Score: " + score; beep(700); }
+if (y < 0 || y > 360 || (px < 75 && px > 25 && (y < gap || y > gap + 110))) { beep(180, 0.3); return launchGame(currentGame.id); }
+ctx.clearRect(0, 0, 360, 360);
+ctx.fillStyle = col; ctx.fillRect(45, y - 12, 24, 24);
+ctx.fillStyle = "#10b981"; ctx.fillRect(px, 0, 40, gap); ctx.fillRect(px, gap + 110, 40, 360);
+loopId = requestAnimationFrame(step);
+}
+step();
+}
+function startMemory(col) {
+domBoard.style.display = "grid";
+domBoard.style.gridTemplateColumns = "repeat(4, 1fr)";
+const icons = ["★","▲","●","■","♦","♣","♠","♥"];
+const deck = [...icons, ...icons].sort(() => Math.random() - 0.5);
+let open = [], matched = 0;
+domBoard.innerHTML = "";
+deck.forEach(sym => {
+const d = document.createElement("div"); d.className = "tile"; d.textContent = "?";
+d.onclick = () => {
+if (open.length === 2 || d.textContent !== "?") return;
+d.textContent = sym; d.style.color = col; beep(480);
+open.push({d, sym});
+if (open.length === 2) {
+if (open[0].sym === open[1].sym) {
+matched += 2; scoreLabel.textContent = "Score: " + matched * 10; beep(720); open = [];
+} else setTimeout(() => { open.forEach(o => o.d.textContent = "?"); open = []; }, 450);
+}
+};
+domBoard.appendChild(d);
+});
+}
+function startReflex(speed, col) {
+canvas.style.display = "block";
+let tx = 180, ty = 180, r = Math.max(18, 38 - speed * 5), score = 0;
+canvas.onclick = e => {
+const rect = canvas.getBoundingClientRect();
+const x = ((e.clientX - rect.left) / rect.width) * 360;
+const y = ((e.clientY - rect.top) / rect.height) * 360;
+if (Math.hypot(x - tx, y - ty) <= r + 8) {
+score += 10; scoreLabel.textContent = "Score: " + score; beep(620);
+tx = 40 + Math.random() * 280; ty = 40 + Math.random() * 280;
+}
+};
+loopId = setInterval(() => {
+ctx.clearRect(0, 0, 360, 360);
+ctx.fillStyle = col; ctx.beginPath(); ctx.arc(tx, ty, r, 0, Math.PI * 2); ctx.fill();
+}, 50);
+}
+function startCatcher(speed, col) {
+canvas.style.display = "block";
+let px = 150, sx = 180, sy = 0, score = 0;
+canvas.onpointermove = e => { const r = canvas.getBoundingClientRect(); px = ((e.clientX - r.left) / r.width) * 360 - 35; };
+function step() {
+sy += 3 * speed;
+if (sy > 330 && sx > px && sx < px + 70) { score += 10; scoreLabel.textContent = "Score: " + score; beep(680); sy = 0; sx = 20 + Math.random() * 320; }
+if (sy > 360) { beep(180, 0.3); return launchGame(currentGame.id); }
+ctx.clearRect(0, 0, 360, 360);
+ctx.fillStyle = col; ctx.fillRect(px, 340, 70, 12);
+ctx.fillStyle = "#facc15"; ctx.beginPath(); ctx.arc(sx, sy, 10, 0, Math.PI * 2); ctx.fill();
+loopId = requestAnimationFrame(step);
+}
+step();
+}
+function startMath(level) {
+domBoard.style.display = "grid";
+domBoard.style.gridTemplateColumns = "repeat(2, 1fr)";
+let score = 0;
+function nextQ() {
+const a = Math.floor(Math.random() * (8 + level * 4)) + 1;
+const b = Math.floor(Math.random() * (8 + level * 4)) + 1;
+const ans = a + b;
+const opts = [ans, ans + 1, ans - 1, ans + 3].sort(() => Math.random() - 0.5);
+gameLabel.textContent = Solve: ${a} + ${b} = ?;
+domBoard.innerHTML = "";
+opts.forEach(o => {
+const btn = document.createElement("div"); btn.className = "tile"; btn.textContent = o;
+btn.onclick = () => {
+if (o === ans) { score += 10; scoreLabel.textContent = "Score: " + score; beep(660); nextQ(); }
+else { beep(180, 0.3); score = 0; scoreLabel.textContent = "Score: 0"; }
+};
+domBoard.appendChild(btn);
+});
+}
+nextQ();
+}
+function startDodge(speed, col) {
+canvas.style.display = "block";
+let px = 180, ex = 180, ey = 0, score = 0;
+canvas.onpointermove = e => { const r = canvas.getBoundingClientRect(); px = ((e.clientX - r.left) / r.width) * 360; };
+function step() {
+ey += 3.6 * speed;
+if (ey > 360) { ey = 0; ex = Math.random() * 340; score += 10; scoreLabel.textContent = "Score: " + score; beep(540); }
+if (Math.hypot(px - ex, 335 - ey) < 22) { beep(180, 0.3); return launchGame(currentGame.id); }
+ctx.clearRect(0, 0, 360, 360);
+ctx.fillStyle = col; ctx.beginPath(); ctx.arc(px, 335, 14, 0, Math.PI * 2); ctx.fill();
+ctx.fillStyle = "#f43f5e"; ctx.fillRect(ex - 15, ey - 10, 30, 20);
+loopId = requestAnimationFrame(step);
+}
+step();
+}
